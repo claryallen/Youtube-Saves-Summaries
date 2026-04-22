@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Settings — YouTube History Selector{% endblock %}
+{% block content %}
+<h1>Settings &amp; About</h1>
+
+<section class="card">
+  <h2>Database</h2>
+  <ul>
+    <li>Watch events stored: <strong>{{ n_events }}</strong></li>
+    <li>Summary jobs stored: <strong>{{ n_jobs }}</strong></li>
+    <li>Database file: <code>{{ db_path }}</code></li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>iPhone capture (iOS Shortcut)</h2>
+  <p class="muted small">
+    Send YouTube URLs from the iPhone YouTube app's Share Sheet directly into this app.
+    Two taps per video. Auto-creates a queued summary job.
+  </p>
+
+  <p><strong>Endpoint:</strong> <code>POST http://100.95.149.59:8765/api/watch-event</code></p>
+  <p><strong>API token:</strong> <code id="api-token">{{ api_token }}</code>
+    <button type="button" id="copy-token" class="btn-link">Copy</button>
+  </p>
+  <p class="muted small">
+    Token lives in <code>data/.api_token</code>. Auto-generated on first run.
+    Delete that file to rotate; a new one is created next request.
+  </p>
+
+  <h3>Build the Shortcut on iPhone</h3>
+  <ol>
+    <li>Open <strong>Shortcuts</strong> app → <strong>+</strong> → name it "Save YouTube".</li>
+    <li>Tap the (i) info button → <strong>Show in Share Sheet</strong> → restrict to <em>URLs</em>.</li>
+    <li>Add action: <strong>Get Details of URLs</strong>. Set "Get" to <em>Name</em>. Variable: <code>VideoTitle</code>.</li>
+    <li>Add action: <strong>Get Contents of URL</strong>.
+      <ul>
+        <li>URL: <code>http://100.95.149.59:8765/api/watch-event</code></li>
+        <li>Method: <strong>POST</strong></li>
+        <li>Headers:
+          <ul>
+            <li><code>Content-Type</code> → <code>application/json</code></li>
+            <li><code>Authorization</code> → <code>Bearer {{ api_token }}</code></li>
+          </ul>
+        </li>
+        <li>Request Body: <strong>JSON</strong> with two text fields:
+          <ul>
+            <li><code>url</code> → <em>Shortcut Input</em> variable</li>
+            <li><code>title</code> → <em>VideoTitle</em> variable</li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li>Add action: <strong>Show Notification</strong> with the response, so you get a toast confirming success.</li>
+    <li>Done. In the YouTube app, hit Share → "Save YouTube". The video lands in this app's Library and a summary job is queued.</li>
+  </ol>
+  <p class="muted small">Requires your iPhone to be on the tailnet (Tailscale app installed and signed in).</p>
+</section>
+
+<section class="card">
+  <h2>About</h2>
+  <p>YouTube History Selector — phase one (Takeout + iPhone Share Sheet capture).
+     All data stays local. No cloud, no analytics, no LLM API calls from this app.</p>
+  <p>Phase two will add transcript-backed summaries.</p>
+</section>
+
+<script>
+  document.getElementById('copy-token').addEventListener('click', async () => {
+    const t = document.getElementById('api-token').textContent.trim();
+    await navigator.clipboard.writeText(t);
+    const btn = document.getElementById('copy-token');
+    const orig = btn.textContent;
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = orig; }, 1200);
+  });
+</script>
+{% endblock %}

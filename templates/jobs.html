@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Summary Jobs — YouTube History Selector{% endblock %}
+{% block content %}
+<h1>Summary Jobs <span class="muted">({{ rows|length }})</span></h1>
+
+<form class="filters" method="get" action="/jobs">
+  <select name="status">
+    <option value="">All statuses</option>
+    {% for s in ['queued','exported','completed','needs_transcript','archived'] %}
+      <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Filter</button>
+  <a class="btn-link" href="/jobs">Reset</a>
+</form>
+
+{% if rows|length == 0 %}
+  <p class="empty">No summary jobs yet. Create one from the <a href="/library">Library</a> by selecting rows and choosing "Create summary jobs".</p>
+{% else %}
+<table class="grid">
+  <thead>
+    <tr><th>Job</th><th>Title</th><th>Channel</th><th>Type</th><th>Status</th><th>Created</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for job, ev in rows %}
+    <tr>
+      <td>#{{ job.id }}</td>
+      <td>{{ ev.title or '(untitled)' }}</td>
+      <td>{{ ev.channel or '' }}</td>
+      <td><span class="status status-{{ job.summary_type }}">{{ job.summary_type }}</span></td>
+      <td><span class="status status-{{ job.summary_status }}">{{ job.summary_status }}</span></td>
+      <td>{{ job.created_at.isoformat(sep=' ', timespec='minutes') }}</td>
+      <td><a href="/jobs/{{ job.id }}">open</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

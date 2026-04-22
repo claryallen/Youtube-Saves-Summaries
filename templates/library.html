@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Library — YouTube History Selector{% endblock %}
+{% block content %}
+<h1>Library <span class="muted">({{ total }} events)</span></h1>
+
+<form class="filters" method="get" action="/library">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search title / channel / url">
+  <input type="date" name="start" value="{{ start }}" title="Watched on or after">
+  <input type="date" name="end" value="{{ end }}" title="Watched on or before">
+  <select name="status">
+    <option value="">All statuses</option>
+    {% for s in ['none','queued','exported','completed','needs_transcript','archived'] %}
+      <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Filter</button>
+  <a class="btn-link" href="/library">Reset</a>
+</form>
+
+{% if rows|length == 0 %}
+  <p class="empty">No watch events match.
+    {% if total == 0 %}Start by <a href="/import">importing your Takeout watch-history.json</a>.{% endif %}
+  </p>
+{% else %}
+<form method="post" action="/library/bulk" id="bulkform">
+  <div class="bulk-bar">
+    <label><input type="checkbox" id="select-all"> Select all on this page</label>
+    <select name="action" required>
+      <option value="">Bulk action…</option>
+      <option value="create_jobs">Create summary jobs</option>
+      <option value="add_tags">Add tags</option>
+      <option value="archive">Archive</option>
+      <option value="export_csv">Export CSV</option>
+      <option value="export_json">Export JSON</option>
+      <option value="export_obsidian">Export Obsidian markdown</option>
+    </select>
+    <input type="text" name="tags_value" placeholder="tags (comma-separated, for Add tags)">
+    <button type="submit">Apply</button>
+    <span class="muted" id="select-count">0 selected</span>
+  </div>
+
+  <table class="grid">
+    <thead>
+      <tr>
+        <th></th>
+        <th>Title</th>
+        <th>Channel</th>
+        <th>Watched</th>
+        <th>Status</th>
+        <th>Tags</th>
+        <th>Link</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ev in rows %}
+      <tr>
+        <td><input type="checkbox" name="selected_ids" value="{{ ev.id }}" class="row-check"></td>
+        <td>{{ ev.title or '(untitled)' }}</td>
+        <td>{{ ev.channel or '' }}</td>
+        <td>{{ ev.watched_at.isoformat(sep=' ', timespec='minutes') if ev.watched_at else '' }}</td>
+        <td><span class="status status-{{ ev.summary_status or 'none' }}">{{ ev.summary_status or 'none' }}</span></td>
+        <td>{{ ev.tags or '' }}</td>
+        <td>{% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noopener">open</a>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</form>
+
+<div class="pager">
+  {% if page > 1 %}<a href="?q={{ q }}&start={{ start }}&end={{ end }}&status={{ status }}&page={{ page-1 }}">← prev</a>{% endif %}
+  Page {{ page }} of {{ pages }}
+  {% if page < pages %}<a href="?q={{ q }}&start={{ start }}&end={{ end }}&status={{ status }}&page={{ page+1 }}">next →</a>{% endif %}
+</div>
+
+<script>
+  const selectAll = document.getElementById('select-all');
+  const checks = () => document.querySelectorAll('.row-check');
+  const countSpan = document.getElementById('select-count');
+  function updateCount() {
+    const n = document.querySelectorAll('.row-check:checked').length;
+    countSpan.textContent = n + ' selected';
+  }
+  selectAll.addEventListener('change', e => {
+    checks().forEach(cb => { cb.checked = e.target.checked; });
+    updateCount();
+  });
+  checks().forEach(cb => cb.addEventListener('change', updateCount));
+</script>
+{% endif %}
+{% endblock %}

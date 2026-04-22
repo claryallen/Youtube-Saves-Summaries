@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Import — YouTube History Selector{% endblock %}
+{% block content %}
+<h1>Import Takeout watch history</h1>
+<p>Upload your <code>watch-history.json</code> file from Google Takeout
+   (YouTube and YouTube Music → history → JSON).</p>
+
+<form method="post" action="/import" enctype="multipart/form-data" class="card">
+  <input type="file" name="file" accept=".json,application/json" required>
+  <button type="submit">Import</button>
+</form>
+
+{% if error %}
+<div class="card error">
+  <h2>Import failed</h2>
+  <p>{{ error }}</p>
+</div>
+{% endif %}
+
+{% if result %}
+<div class="card result">
+  <h2>Import complete</h2>
+  <ul>
+    <li>File: <code>{{ result.filename }}</code></li>
+    <li>Rows imported: <strong>{{ result.imported }}</strong></li>
+    <li>Duplicates skipped: {{ result.duplicates_skipped }}</li>
+    <li>Total parsed: {{ result.rows }}</li>
+    <li>Missing title: {{ result.missing_title }}</li>
+    <li>Missing channel: {{ result.missing_channel }}</li>
+    <li>Missing URL: {{ result.missing_url }}</li>
+    <li>Date range: {{ result.earliest or 'n/a' }} → {{ result.latest or 'n/a' }}</li>
+  </ul>
+  <p><a class="btn-link" href="/library">Open library →</a></p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Exports — YouTube History Selector{% endblock %}
+{% block content %}
+<h1>Exports</h1>
+<p>Most exports are launched from the Library or Job pages with selected items.
+   Use these direct links for whole-database exports.</p>
+<ul>
+  <li><a href="/exports/csv">Download all events as CSV</a></li>
+  <li><a href="/exports/json">Download all events as JSON</a></li>
+  <li>For Obsidian markdown, prompt packets, and combined markdown, select items in the
+      <a href="/library">Library</a> or <a href="/jobs">Jobs</a> pages.</li>
+</ul>
+<p class="muted small">Files written to disk land in <code>{{ output_dir }}</code>.</p>
+{% endblock %}

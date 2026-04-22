@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Job #{{ job.id }} — YouTube History Selector{% endblock %}
+{% block content %}
+<p><a href="/jobs">← back to jobs</a></p>
+<h1>Job #{{ job.id }}: {{ event.title or '(untitled)' }}</h1>
+<p class="muted">
+  {{ event.channel or '' }} · watched
+  {{ event.watched_at.isoformat(sep=' ', timespec='minutes') if event.watched_at else 'n/a' }}
+</p>
+<p>{% if event.url %}<a href="{{ event.url }}" target="_blank" rel="noopener">{{ event.url }}</a>{% endif %}</p>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Job</h2>
+    <form method="post" action="/jobs/{{ job.id }}">
+      <label>Status
+        <select name="summary_status">
+          {% for s in ['queued','exported','completed','needs_transcript','archived'] %}
+            <option value="{{ s }}" {% if job.summary_status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Notes
+        <textarea name="user_notes" rows="6" placeholder="Why this matters, what to look for, what you remember…">{{ job.user_notes or '' }}</textarea>
+      </label>
+      <label><input type="checkbox" name="regenerate_prompt" value="1"> Regenerate prompt from current notes</label>
+      <button type="submit">Save</button>
+    </form>
+    <p class="muted small">
+      Type: <span class="status status-{{ job.summary_type }}">{{ job.summary_type }}</span>
+      · Targets: {{ job.target_models }}
+    </p>
+    {% if job.output_markdown_path %}
+      <p class="muted small">Last export: <code>{{ job.output_markdown_path }}</code></p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Send to</h2>
+    <p class="muted small">
+      For NotebookLM, paste the <em>video URL</em> as a source — it has real transcript access.
+      For Claude / ChatGPT / Perplexity, paste the <em>prompt packet</em>.
+    </p>
+    <div class="send-row">
+      <button type="button" id="copy-url">Copy video URL</button>
+      <button type="button" id="copy-prompt">Copy prompt packet</button>
+      <span id="copy-status" class="muted small"></span>
+    </div>
+    <div class="send-row">
+      <a class="btn-link" href="https://notebooklm.google.com" target="_blank" rel="noopener">Open NotebookLM ↗</a>
+      <a class="btn-link" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a>
+      <a class="btn-link" href="https://chatgpt.com" target="_blank" rel="noopener">Open ChatGPT ↗</a>
+      <a class="btn-link" href="https://www.perplexity.ai" target="_blank" rel="noopener">Open Perplexity ↗</a>
+    </div>
+    <p>
+      <a class="btn-link" href="/exports/prompt-packet/{{ job.id }}" target="_blank">Write prompt to file & view</a>
+    </p>
+    <h3>Prompt packet</h3>
+    <pre class="prompt">{{ job.prompt_text or '' }}</pre>
+  </section>
+
+  <script>
+    const _videoUrl = {{ (event.url or '')|tojson }};
+    const _promptText = {{ (job.prompt_text or '')|tojson }};
+    const _status = document.getElementById('copy-status');
+    function flash(msg) {
+      _status.textContent = msg;
+      setTimeout(() => { _status.textContent = ''; }, 1500);
+    }
+    document.getElementById('copy-url').addEventListener('click', async () => {
+      if (!_videoUrl) { flash('No URL on this event'); return; }
+      try { await navigator.clipboard.writeText(_videoUrl); flash('URL copied'); }
+      catch (e) { flash('Copy failed — copy manually'); }
+    });
+    document.getElementById('copy-prompt').addEventListener('click', async () => {
+      if (!_promptText) { flash('No prompt yet'); return; }
+      try { await navigator.clipboard.writeText(_promptText); flash('Prompt copied'); }
+      catch (e) { flash('Copy failed — copy manually'); }
+    });
+  </script>
+</div>
+{% endblock %}
