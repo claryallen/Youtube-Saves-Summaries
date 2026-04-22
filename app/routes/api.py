@@ -12,6 +12,7 @@ from app.db import get_session
 from app.models import SummaryJob, WatchEvent
 from app.parser import extract_video_id
 from app.prompts import build_prompt_packet
+from app.youtube import fetch_youtube_title, is_youtube_url
 
 
 class WatchEventIn(BaseModel):
@@ -80,11 +81,16 @@ async def create_watch_event(
             raise _HE(status_code=_st.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.errors())
     else:
         payload = await _parse_payload(request)
+
+    title = payload.title
+    if not title and is_youtube_url(payload.url):
+        title = await fetch_youtube_title(payload.url)
+
     now = datetime.utcnow()
     event = WatchEvent(
         source_type="iphone_share",
         source_file="ios_shortcut",
-        title=payload.title,
+        title=title,
         channel=payload.channel,
         video_id=extract_video_id(payload.url),
         url=payload.url,
@@ -117,6 +123,7 @@ async def create_watch_event(
     return {
         "ok": True,
         "watch_event_id": event.id,
+        "fetched_title": title if title and not payload.title else None,
         "summary_job_id": job_id,
         "video_id": event.video_id,
         "title": event.title,
