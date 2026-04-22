@@ -67,24 +67,39 @@
       _status.textContent = msg;
       setTimeout(() => { _status.textContent = ''; }, 1500);
     }
+    async function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+      }
+      // HTTP fallback: create a temporary textarea and execCommand
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    }
+
     document.getElementById('copy-url').addEventListener('click', async () => {
       if (!_videoUrl) { flash('No URL on this event'); return; }
-      try { await navigator.clipboard.writeText(_videoUrl); flash('URL copied'); }
-      catch (e) { flash('Copy failed — copy manually'); }
+      const ok = await copyText(_videoUrl);
+      flash(ok ? 'URL copied' : 'Copy failed — copy manually');
     });
     document.getElementById('copy-prompt').addEventListener('click', async () => {
       if (!_promptText) { flash('No prompt yet'); return; }
-      try { await navigator.clipboard.writeText(_promptText); flash('Prompt copied'); }
-      catch (e) { flash('Copy failed — copy manually'); }
+      const ok = await copyText(_promptText);
+      flash(ok ? 'Prompt copied' : 'Copy failed — copy manually');
     });
 
     async function copyThenOpen(text, url, flashMsg) {
-      try { if (text) await navigator.clipboard.writeText(text); } catch (e) {}
+      if (text) await copyText(text);
       window.open(url, '_blank', 'noopener');
       flash(flashMsg);
     }
     document.getElementById('open-notebooklm').addEventListener('click', () => {
-      copyThenOpen(_videoUrl, 'https://notebooklm.google.com', 'URL copied — in NotebookLM: + Create → Add Source → YouTube → paste');
+      copyThenOpen(_videoUrl, 'https://notebooklm.google.com', 'URL copied — in NotebookLM: + Create new → Websites → paste → Insert');
     });
     document.getElementById('open-claude').addEventListener('click', () => {
       copyThenOpen(_promptText, 'https://claude.ai/new', 'Prompt copied — paste into Claude');
