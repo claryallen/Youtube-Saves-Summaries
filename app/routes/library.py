@@ -63,11 +63,26 @@ def library_page(
     rows = all_rows[start_idx : start_idx + PER_PAGE]
     pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
 
+    # Map event_id → most recent summary_job_id, so the table can link directly
+    # to the job page instead of forcing a hop through Summary Jobs.
+    job_map: dict[int, int] = {}
+    if rows:
+        event_ids = [e.id for e in rows]
+        job_rows = session.exec(
+            select(SummaryJob.id, SummaryJob.watch_event_id)
+            .where(SummaryJob.watch_event_id.in_(event_ids))
+            .order_by(SummaryJob.id.desc())
+        ).all()
+        for jid, eid in job_rows:
+            if eid not in job_map:  # keep the most recent (first by id desc)
+                job_map[eid] = jid
+
     return templates.TemplateResponse(
         "library.html",
         {
             "request": request,
             "rows": rows,
+            "job_map": job_map,
             "q": q or "",
             "start": start or "",
             "end": end or "",

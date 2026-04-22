@@ -48,7 +48,8 @@
         <th>Watched</th>
         <th>Status</th>
         <th>Tags</th>
-        <th>Link</th>
+        <th>Video</th>
+        <th>Job</th>
       </tr>
     </thead>
     <tbody>
@@ -60,7 +61,8 @@
         <td>{{ ev.watched_at.isoformat(sep=' ', timespec='minutes') if ev.watched_at else '' }}</td>
         <td><span class="status status-{{ ev.summary_status or 'none' }}">{{ ev.summary_status or 'none' }}</span></td>
         <td>{{ ev.tags or '' }}</td>
-        <td>{% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noopener">open</a>{% endif %}</td>
+        <td>{% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noopener">▶ youtube</a>{% endif %}</td>
+        <td>{% if job_map.get(ev.id) %}<a href="/jobs/{{ job_map[ev.id] }}">→ job</a>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>

@@ -47,10 +47,10 @@
       <span id="copy-status" class="muted small"></span>
     </div>
     <div class="send-row">
-      <a class="btn-link" href="https://notebooklm.google.com" target="_blank" rel="noopener">Open NotebookLM ↗</a>
-      <a class="btn-link" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a>
-      <a class="btn-link" href="https://chatgpt.com" target="_blank" rel="noopener">Open ChatGPT ↗</a>
-      <a class="btn-link" href="https://www.perplexity.ai" target="_blank" rel="noopener">Open Perplexity ↗</a>
+      <button type="button" id="open-notebooklm" class="btn-link">Copy URL + Open NotebookLM ↗</button>
+      <button type="button" id="open-claude" class="btn-link">Copy prompt + Open Claude ↗</button>
+      <button type="button" id="open-chatgpt" class="btn-link">Copy prompt + Open ChatGPT ↗</button>
+      <button type="button" id="open-perplexity" class="btn-link">Copy prompt + Open Perplexity ↗</button>
     </div>
     <p>
       <a class="btn-link" href="/exports/prompt-packet/{{ job.id }}" target="_blank">Write prompt to file & view</a>
@@ -76,6 +76,24 @@
       if (!_promptText) { flash('No prompt yet'); return; }
       try { await navigator.clipboard.writeText(_promptText); flash('Prompt copied'); }
       catch (e) { flash('Copy failed — copy manually'); }
+    });
+
+    async function copyThenOpen(text, url, flashMsg) {
+      try { if (text) await navigator.clipboard.writeText(text); } catch (e) {}
+      window.open(url, '_blank', 'noopener');
+      flash(flashMsg);
+    }
+    document.getElementById('open-notebooklm').addEventListener('click', () => {
+      copyThenOpen(_videoUrl, 'https://notebooklm.google.com', 'URL copied — in NotebookLM: + Create → Add Source → YouTube → paste');
+    });
+    document.getElementById('open-claude').addEventListener('click', () => {
+      copyThenOpen(_promptText, 'https://claude.ai/new', 'Prompt copied — paste into Claude');
+    });
+    document.getElementById('open-chatgpt').addEventListener('click', () => {
+      copyThenOpen(_promptText, 'https://chatgpt.com', 'Prompt copied — paste into ChatGPT');
+    });
+    document.getElementById('open-perplexity').addEventListener('click', () => {
+      copyThenOpen(_promptText, 'https://www.perplexity.ai', 'Prompt copied — paste into Perplexity');
     });
   </script>
 </div>
