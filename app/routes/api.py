@@ -3,16 +3,36 @@ from typing import Optional
 
 import json as _json
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, ValidationError
 from sqlmodel import Session
 
 from app.auth import require_bearer_token
-from app.db import get_session
+from app.db import get_engine, get_session
 from app.models import SummaryJob, WatchEvent
 from app.parser import extract_video_id
 from app.prompts import build_prompt_packet
 from app.youtube import fetch_youtube_title, is_youtube_url
+
+
+def _run_summarize_background(job_id: int):
+    """Run in background thread — creates its own DB session."""
+    from app.summarizer import generate_summary
+    from sqlmodel import Session as S
+    try:
+        with S(get_engine()) as s:
+            generate_summary(job_id, s)
+    except Exception as exc:
+        from sqlmodel import Session as S2
+        from datetime import datetime as dt
+        with S2(get_engine()) as s2:
+            j = s2.get(SummaryJob, job_id)
+            if j:
+                j.summary_status = "error"
+                j.summary_text = f"_Auto-summarize error: {exc}_"
+                j.updated_at = dt.utcnow()
+                s2.add(j)
+                s2.commit()
 
 
 class WatchEventIn(BaseModel):
@@ -67,6 +87,7 @@ async def _parse_payload(request: Request) -> WatchEventIn:
 @router.api_route("/watch-event", methods=["GET", "POST"])
 async def create_watch_event(
     request: Request,
+    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
 ):
     if request.method == "GET":
@@ -119,6 +140,9 @@ async def create_watch_event(
         session.commit()
         session.refresh(job)
         job_id = job.id
+
+        # Auto-summarize in background — fetch transcript + generate Claude summary
+        background_tasks.add_task(_run_summarize_background, job_id)
 
     return {
         "ok": True,

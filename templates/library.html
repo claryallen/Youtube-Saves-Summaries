@@ -115,7 +115,8 @@
       <div id="view-tiles" style="display:none;">
         <div class="tile-grid">
           {% for ev in rows %}
-          <div class="tile-card">
+          {% set job_id = job_map.get(ev.id) %}
+          <div class="tile-card" {% if job_id %}data-href="/jobs/{{ job_id }}"{% endif %} style="{% if job_id %}cursor:pointer;{% endif %}">
             <input type="checkbox" name="selected_ids" value="{{ ev.id }}" class="row-check tile-check">
             {% if ev.video_id %}
               <img class="tile-thumb"
@@ -134,10 +135,9 @@
               </p>
               <div class="tile-footer">
                 <span class="status status-{{ ev.summary_status or 'none' }}">{{ ev.summary_status or 'none' }}</span>
-                <div class="tile-links">
-                  {% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noopener">▶</a>{% endif %}
-                  {% if job_map.get(ev.id) %}<a href="/jobs/{{ job_map[ev.id] }}">→ job</a>{% endif %}
-                </div>
+                {% if ev.url %}
+                <a href="{{ ev.url }}" target="_blank" rel="noopener" class="tile-yt-link" title="Watch on YouTube">▶</a>
+                {% endif %}
               </div>
             </div>
           </div>
@@ -203,6 +203,14 @@
         updateCount();
       });
       allChecks().forEach(cb => cb.addEventListener('change', () => syncPair(cb)));
+
+      // Tile click → navigate to job (ignore clicks on checkbox or youtube link)
+      document.querySelectorAll('.tile-card[data-href]').forEach(card => {
+        card.addEventListener('click', e => {
+          if (e.target.closest('.tile-check') || e.target.closest('.tile-yt-link')) return;
+          window.location.href = card.dataset.href;
+        });
+      });
     </script>
     {% endif %}
 
