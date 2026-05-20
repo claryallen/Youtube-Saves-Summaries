@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -20,6 +21,20 @@ router = APIRouter()
 PER_PAGE = 100
 
 
+def _tag_counts(session: Session) -> list[tuple[str, int]]:
+    """Return [(tag, count)] sorted by count desc for sidebar."""
+    rows = session.exec(
+        select(WatchEvent).where(WatchEvent.tags != None).where(WatchEvent.tags != "")
+    ).all()
+    counts: Counter = Counter()
+    for ev in rows:
+        for t in (ev.tags or "").split(","):
+            t = t.strip()
+            if t:
+                counts[t] += 1
+    return sorted(counts.items(), key=lambda x: -x[1])
+
+
 @router.get("/library", response_class=HTMLResponse)
 def library_page(
     request: Request,
@@ -28,6 +43,7 @@ def library_page(
     start: Optional[str] = None,
     end: Optional[str] = None,
     status: Optional[str] = None,
+    tag: Optional[str] = None,
     page: int = 1,
 ):
     stmt = select(WatchEvent)
@@ -53,6 +69,8 @@ def library_page(
             pass
     if status:
         stmt = stmt.where(WatchEvent.summary_status == status)
+    if tag:
+        stmt = stmt.where(WatchEvent.tags.ilike(f"%{tag}%"))
 
     stmt = stmt.order_by(WatchEvent.watched_at.desc())
     all_rows = session.exec(stmt).all()
@@ -63,8 +81,7 @@ def library_page(
     rows = all_rows[start_idx : start_idx + PER_PAGE]
     pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
 
-    # Map event_id → most recent summary_job_id, so the table can link directly
-    # to the job page instead of forcing a hop through Summary Jobs.
+    # Map event_id → most recent summary_job_id
     job_map: dict[int, int] = {}
     if rows:
         event_ids = [e.id for e in rows]
@@ -74,8 +91,10 @@ def library_page(
             .order_by(SummaryJob.id.desc())
         ).all()
         for jid, eid in job_rows:
-            if eid not in job_map:  # keep the most recent (first by id desc)
+            if eid not in job_map:
                 job_map[eid] = jid
+
+    tag_counts = _tag_counts(session)
 
     return templates.TemplateResponse(
         "library.html",
@@ -87,6 +106,8 @@ def library_page(
             "start": start or "",
             "end": end or "",
             "status": status or "",
+            "tag": tag or "",
+            "tag_counts": tag_counts,
             "page": page,
             "pages": pages,
             "total": total,

@@ -1,93 +1,211 @@
 {% extends "base.html" %}
 {% block title %}Library — YouTube History Selector{% endblock %}
 {% block content %}
-<h1>Library <span class="muted">({{ total }} events)</span></h1>
 
-<form class="filters" method="get" action="/library">
-  <input type="search" name="q" value="{{ q }}" placeholder="Search title / channel / url">
-  <input type="date" name="start" value="{{ start }}" title="Watched on or after">
-  <input type="date" name="end" value="{{ end }}" title="Watched on or before">
-  <select name="status">
-    <option value="">All statuses</option>
-    {% for s in ['none','queued','exported','completed','needs_transcript','archived'] %}
-      <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
+{% set tag_icons = {
+  'mindset': '🧠',
+  'motivation': '🔥',
+  'productivity': '⚡',
+  'personal-brand': '🎯',
+  'business': '💼',
+  'ai': '🤖',
+  'stoicism': '🏛️',
+  'audiobook': '📚',
+  'jung': '🌀',
+  'wellness': '🌿'
+} %}
+
+<h1>Library <span class="muted">({{ total }} events{% if tag %} · {{ tag }}{% endif %})</span></h1>
+
+<div class="library-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="tag-sidebar">
+    <h3>Folders</h3>
+    <a href="/library" class="{% if not tag %}active{% endif %}">
+      <span class="tag-label">📁 All</span>
+    </a>
+    {% for t, count in tag_counts %}
+    <a href="/library?tag={{ t }}" class="{% if tag == t %}active{% endif %}">
+      <span class="tag-label">{{ tag_icons.get(t, '🏷️') }} {{ t }}</span>
+      <span class="tag-count">{{ count }}</span>
+    </a>
     {% endfor %}
-  </select>
-  <button type="submit">Filter</button>
-  <a class="btn-link" href="/library">Reset</a>
-</form>
+  </nav>
 
-{% if rows|length == 0 %}
-  <p class="empty">No watch events match.
-    {% if total == 0 %}Start by <a href="/import">importing your Takeout watch-history.json</a>.{% endif %}
-  </p>
-{% else %}
-<form method="post" action="/library/bulk" id="bulkform">
-  <div class="bulk-bar">
-    <label><input type="checkbox" id="select-all"> Select all on this page</label>
-    <select name="action" required>
-      <option value="">Bulk action…</option>
-      <option value="create_jobs">Create summary jobs</option>
-      <option value="add_tags">Add tags</option>
-      <option value="archive">Archive</option>
-      <option value="export_csv">Export CSV</option>
-      <option value="export_json">Export JSON</option>
-      <option value="export_obsidian">Export Obsidian markdown</option>
-    </select>
-    <input type="text" name="tags_value" placeholder="tags (comma-separated, for Add tags)">
-    <button type="submit">Apply</button>
-    <span class="muted" id="select-count">0 selected</span>
-  </div>
+  <!-- MAIN CONTENT -->
+  <div class="library-main">
 
-  <table class="grid">
-    <thead>
-      <tr>
-        <th></th>
-        <th>Title</th>
-        <th>Channel</th>
-        <th>Watched</th>
-        <th>Status</th>
-        <th>Tags</th>
-        <th>Video</th>
-        <th>Job</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for ev in rows %}
-      <tr>
-        <td><input type="checkbox" name="selected_ids" value="{{ ev.id }}" class="row-check"></td>
-        <td>{{ ev.title or '(untitled)' }}</td>
-        <td>{{ ev.channel or '' }}</td>
-        <td>{{ ev.watched_at.isoformat(sep=' ', timespec='minutes') if ev.watched_at else '' }}</td>
-        <td><span class="status status-{{ ev.summary_status or 'none' }}">{{ ev.summary_status or 'none' }}</span></td>
-        <td>{{ ev.tags or '' }}</td>
-        <td>{% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noopener">▶ youtube</a>{% endif %}</td>
-        <td>{% if job_map.get(ev.id) %}<a href="/jobs/{{ job_map[ev.id] }}">→ job</a>{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</form>
+    <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+      <form class="filters" method="get" action="/library" style="margin:0;flex:1;">
+        {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
+        <input type="search" name="q" value="{{ q }}" placeholder="Search title / channel / url">
+        <input type="date" name="start" value="{{ start }}" title="Watched on or after">
+        <input type="date" name="end" value="{{ end }}" title="Watched on or before">
+        <select name="status">
+          <option value="">All statuses</option>
+          {% for s in ['none','queued','exported','completed','needs_transcript','archived'] %}
+            <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit">Filter</button>
+        <a class="btn-link" href="/library{% if tag %}?tag={{ tag }}{% endif %}">Reset</a>
+      </form>
+      <div class="view-toggle">
+        <button id="btn-table" title="Table view">☰</button>
+        <button id="btn-tiles" title="Tile view">⊞</button>
+      </div>
+    </div>
 
-<div class="pager">
-  {% if page > 1 %}<a href="?q={{ q }}&start={{ start }}&end={{ end }}&status={{ status }}&page={{ page-1 }}">← prev</a>{% endif %}
-  Page {{ page }} of {{ pages }}
-  {% if page < pages %}<a href="?q={{ q }}&start={{ start }}&end={{ end }}&status={{ status }}&page={{ page+1 }}">next →</a>{% endif %}
-</div>
+    {% if rows|length == 0 %}
+      <p class="empty">No watch events match.
+        {% if total == 0 %}Start by <a href="/import">importing your Takeout watch-history.json</a>.{% endif %}
+      </p>
+    {% else %}
+    <form method="post" action="/library/bulk" id="bulkform">
+      <div class="bulk-bar">
+        <label><input type="checkbox" id="select-all"> Select all on this page</label>
+        <select name="action" required>
+          <option value="">Bulk action…</option>
+          <option value="create_jobs">Create summary jobs</option>
+          <option value="add_tags">Add tags</option>
+          <option value="archive">Archive</option>
+          <option value="export_csv">Export CSV</option>
+          <option value="export_json">Export JSON</option>
+          <option value="export_obsidian">Export Obsidian markdown</option>
+        </select>
+        <input type="text" name="tags_value" placeholder="tags (comma-separated, for Add tags)">
+        <button type="submit">Apply</button>
+        <span class="muted" id="select-count">0 selected</span>
+      </div>
 
-<script>
-  const selectAll = document.getElementById('select-all');
-  const checks = () => document.querySelectorAll('.row-check');
-  const countSpan = document.getElementById('select-count');
-  function updateCount() {
-    const n = document.querySelectorAll('.row-check:checked').length;
-    countSpan.textContent = n + ' selected';
-  }
-  selectAll.addEventListener('change', e => {
-    checks().forEach(cb => { cb.checked = e.target.checked; });
-    updateCount();
-  });
-  checks().forEach(cb => cb.addEventListener('change', updateCount));
-</script>
-{% endif %}
+      <!-- TABLE VIEW -->
+      <div id="view-table">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th></th>
+              <th>Title</th>
+              <th>Channel</th>
+              <th>Watched</th>
+              <th>Status</th>
+              <th>Tags</th>
+              <th>Video</th>
+              <th>Job</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in rows %}
+            <tr>
+              <td><input type="checkbox" name="selected_ids" value="{{ ev.id }}" class="row-check"></td>
+              <td>{{ ev.title or '(untitled)' }}</td>
+              <td>{{ ev.channel or '' }}</td>
+              <td>{{ ev.watched_at.isoformat(sep=' ', timespec='minutes') if ev.watched_at else '' }}</td>
+              <td><span class="status status-{{ ev.summary_status or 'none' }}">{{ ev.summary_status or 'none' }}</span></td>
+              <td>{{ ev.tags or '' }}</td>
+              <td>{% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noopener">▶ youtube</a>{% endif %}</td>
+              <td>{% if job_map.get(ev.id) %}<a href="/jobs/{{ job_map[ev.id] }}">→ job</a>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- TILE VIEW -->
+      <div id="view-tiles" style="display:none;">
+        <div class="tile-grid">
+          {% for ev in rows %}
+          <div class="tile-card">
+            <input type="checkbox" name="selected_ids" value="{{ ev.id }}" class="row-check tile-check">
+            {% if ev.video_id %}
+              <img class="tile-thumb"
+                   src="https://img.youtube.com/vi/{{ ev.video_id }}/mqdefault.jpg"
+                   alt="{{ ev.title or '' }}"
+                   loading="lazy"
+                   onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+              <div class="tile-thumb-placeholder" style="display:none;">▶</div>
+            {% else %}
+              <div class="tile-thumb-placeholder">▶</div>
+            {% endif %}
+            <div class="tile-body">
+              <p class="tile-title">{{ ev.title or '(untitled)' }}</p>
+              <p class="tile-meta">
+                {{ ev.channel or '' }}{% if ev.channel and ev.watched_at %} · {% endif %}{{ ev.watched_at.strftime('%b %-d, %Y') if ev.watched_at else '' }}
+              </p>
+              <div class="tile-footer">
+                <span class="status status-{{ ev.summary_status or 'none' }}">{{ ev.summary_status or 'none' }}</span>
+                <div class="tile-links">
+                  {% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noopener">▶</a>{% endif %}
+                  {% if job_map.get(ev.id) %}<a href="/jobs/{{ job_map[ev.id] }}">→ job</a>{% endif %}
+                </div>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </form>
+
+    <div class="pager">
+      {% if page > 1 %}<a href="?q={{ q }}&start={{ start }}&end={{ end }}&status={{ status }}&tag={{ tag }}&page={{ page-1 }}">← prev</a>{% endif %}
+      Page {{ page }} of {{ pages }}
+      {% if page < pages %}<a href="?q={{ q }}&start={{ start }}&end={{ end }}&status={{ status }}&tag={{ tag }}&page={{ page+1 }}">next →</a>{% endif %}
+    </div>
+
+    <script>
+      // View toggle
+      const viewTable = document.getElementById('view-table');
+      const viewTiles = document.getElementById('view-tiles');
+      const btnTable  = document.getElementById('btn-table');
+      const btnTiles  = document.getElementById('btn-tiles');
+      const LS_KEY = 'yt-library-view';
+
+      function setView(v) {
+        const isTile = (v === 'tiles');
+        viewTable.style.display = isTile ? 'none' : '';
+        viewTiles.style.display = isTile ? '' : 'none';
+        btnTable.classList.toggle('active', !isTile);
+        btnTiles.classList.toggle('active', isTile);
+        try { localStorage.setItem(LS_KEY, v); } catch(e) {}
+      }
+
+      btnTable.addEventListener('click', () => setView('table'));
+      btnTiles.addEventListener('click', () => setView('tiles'));
+
+      try {
+        const saved = localStorage.getItem(LS_KEY);
+        if (saved) setView(saved); else setView('table');
+      } catch(e) { setView('table'); }
+
+      // Bulk select
+      const selectAll = document.getElementById('select-all');
+      const countSpan = document.getElementById('select-count');
+
+      function allChecks() { return document.querySelectorAll('.row-check'); }
+      function updateCount() {
+        const seen = new Set();
+        let n = 0;
+        allChecks().forEach(cb => {
+          if (cb.checked && !seen.has(cb.value)) { seen.add(cb.value); n++; }
+        });
+        countSpan.textContent = n + ' selected';
+      }
+
+      function syncPair(changed) {
+        document.querySelectorAll(`.row-check[value="${changed.value}"]`).forEach(cb => {
+          cb.checked = changed.checked;
+        });
+        updateCount();
+      }
+
+      selectAll.addEventListener('change', e => {
+        allChecks().forEach(cb => { cb.checked = e.target.checked; });
+        updateCount();
+      });
+      allChecks().forEach(cb => cb.addEventListener('change', () => syncPair(cb)));
+    </script>
+    {% endif %}
+
+  </div><!-- /library-main -->
+</div><!-- /library-layout -->
 {% endblock %}
