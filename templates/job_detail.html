@@ -30,6 +30,9 @@
       Type: <span class="status status-{{ job.summary_type }}">{{ job.summary_type }}</span>
       · Targets: {{ job.target_models }}
     </p>
+    {% if job.transcript_status %}
+      <p class="muted small">Transcript: <code>{{ job.transcript_status }}</code></p>
+    {% endif %}
     {% if job.output_markdown_path %}
       <p class="muted small">Last export: <code>{{ job.output_markdown_path }}</code></p>
     {% endif %}
@@ -58,58 +61,168 @@
     <h3>Prompt packet</h3>
     <pre class="prompt">{{ job.prompt_text or '' }}</pre>
   </section>
-
-  <script>
-    const _videoUrl = {{ (event.url or '')|tojson }};
-    const _promptText = {{ (job.prompt_text or '')|tojson }};
-    const _status = document.getElementById('copy-status');
-    function flash(msg) {
-      _status.textContent = msg;
-      setTimeout(() => { _status.textContent = ''; }, 1500);
-    }
-    async function copyText(text) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
-      }
-      // HTTP fallback: create a temporary textarea and execCommand
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.focus(); ta.select();
-      const ok = document.execCommand('copy');
-      document.body.removeChild(ta);
-      return ok;
-    }
-
-    document.getElementById('copy-url').addEventListener('click', async () => {
-      if (!_videoUrl) { flash('No URL on this event'); return; }
-      const ok = await copyText(_videoUrl);
-      flash(ok ? 'URL copied' : 'Copy failed — copy manually');
-    });
-    document.getElementById('copy-prompt').addEventListener('click', async () => {
-      if (!_promptText) { flash('No prompt yet'); return; }
-      const ok = await copyText(_promptText);
-      flash(ok ? 'Prompt copied' : 'Copy failed — copy manually');
-    });
-
-    async function copyThenOpen(text, url, flashMsg) {
-      if (text) await copyText(text);
-      window.open(url, '_blank', 'noopener');
-      flash(flashMsg);
-    }
-    document.getElementById('open-notebooklm').addEventListener('click', () => {
-      copyThenOpen(_videoUrl, 'https://notebooklm.google.com', 'URL copied — in NotebookLM: + Create new → Websites → paste → Insert');
-    });
-    document.getElementById('open-claude').addEventListener('click', () => {
-      copyThenOpen(_promptText, 'https://claude.ai/new', 'Prompt copied — paste into Claude');
-    });
-    document.getElementById('open-chatgpt').addEventListener('click', () => {
-      copyThenOpen(_promptText, 'https://chatgpt.com', 'Prompt copied — paste into ChatGPT');
-    });
-    document.getElementById('open-perplexity').addEventListener('click', () => {
-      copyThenOpen(_promptText, 'https://www.perplexity.ai', 'Prompt copied — paste into Perplexity');
-    });
-  </script>
 </div>
+
+<!-- SUMMARY SECTION -->
+<section class="card" style="margin-top:24px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+    <h2 style="margin:0;">AI Summary
+      {% if job.summary_type == 'transcript_backed' %}
+        <span class="status status-transcript_backed" style="font-size:11px;vertical-align:middle;">transcript-backed</span>
+      {% endif %}
+    </h2>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span id="summary-status-msg" class="muted small"></span>
+      {% if job.summary_text %}
+        <button type="button" id="copy-summary">Copy summary</button>
+      {% endif %}
+      <button type="button" id="btn-generate"
+        {% if job.summary_status == 'summarizing' %}disabled{% endif %}>
+        {% if job.summary_text %}Regenerate{% else %}Generate Summary{% endif %}
+      </button>
+    </div>
+  </div>
+
+  <div id="summary-spinner" style="display:{% if job.summary_status == 'summarizing' %}flex{% else %}none{% endif %};align-items:center;gap:10px;padding:20px 0;color:var(--muted);">
+    <span style="font-size:20px;">⏳</span>
+    <span id="spinner-msg">Fetching transcript and generating summary…</span>
+  </div>
+
+  <div id="summary-body">
+    {% if job.summary_text %}
+      <div class="summary-markdown">{{ job.summary_text | markdown | safe }}</div>
+    {% else %}
+      <p class="muted" id="summary-placeholder">No summary yet — click <strong>Generate Summary</strong> to fetch the transcript and create a detailed AI summary.</p>
+    {% endif %}
+  </div>
+</section>
+
+<script>
+  const _videoUrl = {{ (event.url or '')|tojson }};
+  const _promptText = {{ (job.prompt_text or '')|tojson }};
+  const _jobId = {{ job.id }};
+  const _status = document.getElementById('copy-status');
+
+  function flash(msg) {
+    _status.textContent = msg;
+    setTimeout(() => { _status.textContent = ''; }, 1500);
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  document.getElementById('copy-url').addEventListener('click', async () => {
+    if (!_videoUrl) { flash('No URL on this event'); return; }
+    const ok = await copyText(_videoUrl);
+    flash(ok ? 'URL copied' : 'Copy failed — copy manually');
+  });
+  document.getElementById('copy-prompt').addEventListener('click', async () => {
+    if (!_promptText) { flash('No prompt yet'); return; }
+    const ok = await copyText(_promptText);
+    flash(ok ? 'Prompt copied' : 'Copy failed — copy manually');
+  });
+
+  async function copyThenOpen(text, url, flashMsg) {
+    if (text) await copyText(text);
+    window.open(url, '_blank', 'noopener');
+    flash(flashMsg);
+  }
+  document.getElementById('open-notebooklm').addEventListener('click', () => {
+    copyThenOpen(_videoUrl, 'https://notebooklm.google.com', 'URL copied — in NotebookLM: + Create new → Websites → paste → Insert');
+  });
+  document.getElementById('open-claude').addEventListener('click', () => {
+    copyThenOpen(_promptText, 'https://claude.ai/new', 'Prompt copied — paste into Claude');
+  });
+  document.getElementById('open-chatgpt').addEventListener('click', () => {
+    copyThenOpen(_promptText, 'https://chatgpt.com', 'Prompt copied — paste into ChatGPT');
+  });
+  document.getElementById('open-perplexity').addEventListener('click', () => {
+    copyThenOpen(_promptText, 'https://www.perplexity.ai', 'Prompt copied — paste into Perplexity');
+  });
+
+  // Copy summary
+  const copySummaryBtn = document.getElementById('copy-summary');
+  if (copySummaryBtn) {
+    copySummaryBtn.addEventListener('click', async () => {
+      const text = document.querySelector('.summary-markdown')?.innerText || '';
+      const ok = await copyText(text);
+      flash(ok ? 'Summary copied' : 'Copy failed');
+    });
+  }
+
+  // Generate summary
+  const btnGenerate = document.getElementById('btn-generate');
+  const spinner = document.getElementById('summary-spinner');
+  const spinnerMsg = document.getElementById('spinner-msg');
+  const summaryBody = document.getElementById('summary-body');
+  const statusMsg = document.getElementById('summary-status-msg');
+
+  let _polling = null;
+
+  async function pollStatus() {
+    try {
+      const r = await fetch(`/jobs/${_jobId}/status`);
+      const data = await r.json();
+      const s = data.status;
+
+      if (s === 'summarizing') {
+        if (data.transcript_status.startsWith('ready')) {
+          spinnerMsg.textContent = 'Transcript ready — generating summary with Claude…';
+        } else if (data.transcript_status === 'fetching') {
+          spinnerMsg.textContent = 'Fetching transcript…';
+        }
+        return; // keep polling
+      }
+
+      // Done (completed or error)
+      clearInterval(_polling);
+      spinner.style.display = 'none';
+      btnGenerate.disabled = false;
+      btnGenerate.textContent = 'Regenerate';
+
+      if (s === 'completed') {
+        // Reload page to show formatted summary
+        window.location.reload();
+      } else {
+        statusMsg.textContent = 'Error — see below';
+        summaryBody.innerHTML = '<p class="muted">Something went wrong. Reload to see details.</p>';
+      }
+    } catch (e) {
+      // network blip — keep polling
+    }
+  }
+
+  btnGenerate.addEventListener('click', async () => {
+    btnGenerate.disabled = true;
+    spinner.style.display = 'flex';
+    spinnerMsg.textContent = 'Fetching transcript…';
+    statusMsg.textContent = '';
+
+    const r = await fetch(`/jobs/${_jobId}/summarize`, { method: 'POST' });
+    if (!r.ok) {
+      spinner.style.display = 'none';
+      btnGenerate.disabled = false;
+      statusMsg.textContent = 'Failed to start — check server logs';
+      return;
+    }
+
+    _polling = setInterval(pollStatus, 2000);
+  });
+
+  // If page loads mid-summarize, start polling immediately
+  {% if job.summary_status == 'summarizing' %}
+  _polling = setInterval(pollStatus, 2000);
+  {% endif %}
+</script>
 {% endblock %}

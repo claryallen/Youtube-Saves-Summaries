@@ -1,18 +1,14 @@
 from datetime import datetime
-from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlmodel import Session, select
 
 from app.db import get_session
 from app.models import SummaryJob, WatchEvent
 from app.prompts import build_prompt_packet
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+from app.templates import templates
 
 router = APIRouter()
 
@@ -50,6 +46,56 @@ def job_detail(
         "job_detail.html",
         {"request": request, "job": job, "event": event},
     )
+
+
+@router.post("/jobs/{job_id}/summarize")
+def job_summarize(
+    job_id: int,
+    background_tasks: BackgroundTasks,
+    session: Session = Depends(get_session),
+):
+    """Kick off transcript fetch + Claude summary in the background."""
+    job = session.get(SummaryJob, job_id)
+    if job is None:
+        return JSONResponse({"error": "job not found"}, status_code=404)
+
+    # Mark as in-progress immediately so UI can show spinner
+    job.summary_status = "summarizing"
+    job.updated_at = datetime.utcnow()
+    session.add(job)
+    session.commit()
+
+    def _run():
+        from app.db import get_engine
+        from sqlmodel import Session as S
+        with S(get_engine()) as s:
+            from app.summarizer import generate_summary
+            try:
+                generate_summary(job_id, s)
+            except Exception as exc:
+                j = s.get(SummaryJob, job_id)
+                if j:
+                    j.summary_status = "error"
+                    j.summary_text = f"_Error: {exc}_"
+                    j.updated_at = datetime.utcnow()
+                    s.add(j)
+                    s.commit()
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"ok": True, "status": "summarizing"})
+
+
+@router.get("/jobs/{job_id}/status")
+def job_status(job_id: int, session: Session = Depends(get_session)):
+    """Poll endpoint for summary progress."""
+    job = session.get(SummaryJob, job_id)
+    if job is None:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return JSONResponse({
+        "status": job.summary_status,
+        "has_summary": bool(job.summary_text),
+        "transcript_status": job.transcript_status or "",
+    })
 
 
 @router.post("/jobs/{job_id}")

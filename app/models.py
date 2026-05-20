@@ -36,6 +36,7 @@ class SummaryJob(SQLModel, table=True):
     prompt_text: Optional[str] = None
     transcript_status: Optional[str] = None
     transcript_text: Optional[str] = None
+    summary_text: Optional[str] = None
     output_markdown_path: Optional[str] = None
     output_json_path: Optional[str] = None
     user_notes: Optional[str] = None
