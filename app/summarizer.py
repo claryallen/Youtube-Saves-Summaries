@@ -112,9 +112,14 @@ def generate_summary(job_id: int, session: Session) -> SummaryJob:
         job.transcript_status = "unavailable"
         job.summary_text = "_No video ID — cannot fetch transcript._"
         job.summary_type = "url_only"
+        # Finished: nothing to summarize. Without this the job stayed "queued" and was retried every run.
+        job.summary_status = "completed"
         job.updated_at = now
+        event.summary_status = "completed"
         session.add(job)
+        session.add(event)
         session.commit()
+        session.refresh(job)
         return job
 
     job.transcript_status = "fetching"
@@ -152,12 +157,16 @@ def generate_summary(job_id: int, session: Session) -> SummaryJob:
         model_note = "url-only fallback"
 
     message = client.messages.create(
-        model="claude-sonnet-4-5",
-        max_tokens=4096,
+        # Sonnet 4.5 was retired 2026-11-30. Sonnet 5.5 thinks first, so its reply
+        # opens with a thinking block: read the text blocks, and leave room for both.
+        model="claude-sonnet-5-5",
+        max_tokens=16000,
         messages=[{"role": "user", "content": prompt}],
     )
 
-    summary_md = message.content[0].text
+    summary_md = "".join(b.text for b in message.content if b.type == "text").strip()
+    if not summary_md:
+        raise RuntimeError("no summary text in the reply (stop_reason=%s)" % message.stop_reason)
 
     # ── Step 3: store result ──────────────────────────────────────────────
     job.summary_text = summary_md
