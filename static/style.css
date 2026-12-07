@@ -133,6 +133,7 @@ button:hover { border-color: var(--accent); color: var(--accent); }
 .status-completed { background: #1f4429; color: #9aeab2; }
 .status-needs_transcript { background: #4a3a1f; color: #ffd58a; }
 .status-archived { background: #333; color: #999; }
+.status-no-transcript { background: #3a2a1f; color: #ffb38a; }
 .status-url_only { background: #2a2a3a; color: #ccc; }
 .status-transcript_backed { background: #2a3a3a; color: #aee; }
 .pager { margin-top: 14px; text-align: center; color: var(--muted); }
@@ -272,7 +273,7 @@ code {
 }
 .tile-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 14px;
   margin-top: 8px;
 }

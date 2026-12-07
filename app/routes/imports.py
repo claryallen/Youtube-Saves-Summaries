@@ -1,6 +1,8 @@
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
@@ -26,6 +28,7 @@ def import_page(request: Request):
 async def import_upload(
     request: Request,
     file: UploadFile = File(...),
+    since_date: Optional[str] = Form(None),
     session: Session = Depends(get_session),
 ):
     raw_bytes = await file.read()
@@ -41,6 +44,18 @@ async def import_upload(
             "import.html",
             {"request": request, "result": None, "error": str(exc)},
         )
+
+    # Filter by since_date if provided
+    since_dt: Optional[datetime] = None
+    if since_date and since_date.strip():
+        try:
+            since_dt = datetime.fromisoformat(since_date.strip()).replace(tzinfo=timezone.utc)
+            events = [
+                ev for ev in events
+                if ev.watched_at and ev.watched_at.replace(tzinfo=timezone.utc) >= since_dt
+            ]
+        except ValueError:
+            pass  # ignore bad date input, import all
 
     existing_keys: set[tuple] = set()
     rows = session.exec(
@@ -62,6 +77,7 @@ async def import_upload(
     summary["imported"] = len(kept)
     summary["duplicates_skipped"] = skipped
     summary["filename"] = file.filename
+    summary["since_date"] = since_date or "all"
 
     return templates.TemplateResponse(
         "import.html", {"request": request, "result": summary, "error": None}

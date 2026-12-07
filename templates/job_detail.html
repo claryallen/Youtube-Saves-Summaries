@@ -24,9 +24,12 @@
     {% if event.url %}
     <a href="{{ event.url }}" target="_blank" rel="noopener" class="btn-link small">▶ Watch on YouTube</a>
     {% endif %}
+    {% if job.transcript_status and job.transcript_status.startswith('ready') %}
+    <span class="status status-completed" style="margin-left:8px;">COMPLETED</span>
+    {% elif job.summary_status == 'queued' or job.summary_status == 'summarizing' %}
     <span class="status status-{{ job.summary_status }}" style="margin-left:8px;">{{ job.summary_status }}</span>
-    {% if job.summary_type == 'transcript_backed' %}
-    <span class="status status-transcript_backed" style="margin-left:4px;">transcript-backed</span>
+    {% else %}
+    <span class="status status-no-transcript" style="margin-left:8px;">NO TRANSCRIPT</span>
     {% endif %}
   </div>
 </div>
@@ -53,7 +56,7 @@
   </div>
 
   <div id="summary-body">
-    {% if job.summary_text %}
+    {% if job.transcript_status and job.transcript_status.startswith('ready') and job.summary_text %}
       <div class="summary-markdown">{{ job.summary_text | markdown | safe }}</div>
     {% else %}
       <p class="muted" id="summary-placeholder">

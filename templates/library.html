@@ -70,6 +70,7 @@
           <option value="create_jobs">Create summary jobs</option>
           <option value="add_tags">Add tags</option>
           <option value="archive">Archive</option>
+          <option value="delete">Delete permanently</option>
           <option value="export_csv">Export CSV</option>
           <option value="export_json">Export JSON</option>
           <option value="export_obsidian">Export Obsidian markdown</option>
@@ -101,7 +102,7 @@
               <td>{{ ev.title or '(untitled)' }}</td>
               <td>{{ ev.channel or '' }}</td>
               <td>{{ ev.watched_at.isoformat(sep=' ', timespec='minutes') if ev.watched_at else '' }}</td>
-              <td><span class="status status-{{ ev.summary_status or 'none' }}">{{ ev.summary_status or 'none' }}</span></td>
+              <td>{% if transcript_map.get(ev.id, '').startswith('ready') %}<span class="status status-completed">COMPLETED</span>{% endif %}</td>
               <td>{{ ev.tags or '' }}</td>
               <td>{% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noopener">▶ youtube</a>{% endif %}</td>
               <td>{% if job_map.get(ev.id) %}<a href="/jobs/{{ job_map[ev.id] }}">→ job</a>{% endif %}</td>
@@ -134,7 +135,7 @@
                 {{ ev.channel or '' }}{% if ev.channel and ev.watched_at %} · {% endif %}{{ ev.watched_at.strftime('%b %-d, %Y') if ev.watched_at else '' }}
               </p>
               <div class="tile-footer">
-                <span class="status status-{{ ev.summary_status or 'none' }}">{{ ev.summary_status or 'none' }}</span>
+                {% if transcript_map.get(ev.id, '').startswith('ready') %}<span class="status status-completed">COMPLETED</span>{% endif %}
                 {% if ev.url %}
                 <a href="{{ ev.url }}" target="_blank" rel="noopener" class="tile-yt-link" title="Watch on YouTube">▶</a>
                 {% endif %}

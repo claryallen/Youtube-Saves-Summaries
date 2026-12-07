@@ -81,18 +81,20 @@ def library_page(
     rows = all_rows[start_idx : start_idx + PER_PAGE]
     pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
 
-    # Map event_id → most recent summary_job_id
+    # Map event_id → most recent summary_job_id + transcript_status
     job_map: dict[int, int] = {}
+    transcript_map: dict[int, str] = {}  # event_id → transcript_status
     if rows:
         event_ids = [e.id for e in rows]
         job_rows = session.exec(
-            select(SummaryJob.id, SummaryJob.watch_event_id)
+            select(SummaryJob.id, SummaryJob.watch_event_id, SummaryJob.transcript_status)
             .where(SummaryJob.watch_event_id.in_(event_ids))
             .order_by(SummaryJob.id.desc())
         ).all()
-        for jid, eid in job_rows:
+        for jid, eid, ts in job_rows:
             if eid not in job_map:
                 job_map[eid] = jid
+                transcript_map[eid] = ts or ""
 
     tag_counts = _tag_counts(session)
 
@@ -102,6 +104,7 @@ def library_page(
             "request": request,
             "rows": rows,
             "job_map": job_map,
+            "transcript_map": transcript_map,
             "q": q or "",
             "start": start or "",
             "end": end or "",
@@ -160,6 +163,12 @@ def library_bulk(
         for ev in events:
             ev.summary_status = "archived"
             ev.updated_at = now
+        session.commit()
+        return RedirectResponse("/library", status_code=303)
+
+    if action == "delete":
+        for ev in events:
+            session.delete(ev)
         session.commit()
         return RedirectResponse("/library", status_code=303)
 
